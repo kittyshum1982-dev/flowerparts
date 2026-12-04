@@ -1,0 +1,1893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flower Explorer! — Parts & Functions Matching Game</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Tone.js for synthesized kid-friendly sound effects (no external audio URLs needed) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <!-- Playful, highly legible fonts for kids -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Base typography and cheerful garden background */
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: linear-gradient(160deg, #ecfdf5 0%, #f0f9ff 50%, #fefce8 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    /* Bubbly 3D game buttons */
+    .btn-bubble {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.2s ease;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.14);
+    }
+    .btn-bubble:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 rgba(0, 0, 0, 0.14);
+    }
+    .btn-bubble:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.14);
+    }
+
+    /* Selected item glow */
+    .selected-glow {
+      animation: pulseRing 1.2s infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+      50% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+    }
+
+    /* Gentle wiggle for incorrect attempt */
+    .animate-wiggle {
+      animation: wiggle 0.42s ease-in-out;
+    }
+    @keyframes wiggle {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px) rotate(-1.5deg); }
+      40% { transform: translateX(7px) rotate(1.5deg); }
+      60% { transform: translateX(-5px) rotate(-1deg); }
+      80% { transform: translateX(5px) rotate(1deg); }
+    }
+
+    /* Pop animation for correct match */
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.85); }
+      60% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    /* Highlighted SVG flower part */
+    .svg-part {
+      transition: filter 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
+    }
+    .svg-part-highlight {
+      filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.95));
+    }
+
+    /* 3D Flip Card styles for Memory Match Mode */
+    .perspective-1000 {
+      perspective: 1000px;
+    }
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.52s cubic-bezier(0.4, 0.2, 0.2, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-card.flipped .flip-card-inner,
+    .flip-card.matched .flip-card-inner {
+      transform: rotateY(180deg);
+    }
+    .flip-card-front,
+    .flip-card-back {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1.25rem;
+    }
+    .flip-card-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Confetti canvas overlay */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* Drop zone active style */
+    .drop-active {
+      border-color: #f59e0b !important;
+      background-color: #fef3c7 !important;
+      transform: scale(1.06);
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.35);
+    }
+
+    /* Smooth touch + mouse draggable word cards */
+    .drag-card {
+      touch-action: none;
+      cursor: grab;
+    }
+    .drag-card:active {
+      cursor: grabbing;
+    }
+
+    /* Floating ghost card while dragging */
+    .dragging-ghost {
+      position: fixed;
+      z-index: 80;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(1.08) rotate(-2deg);
+      box-shadow: 0 14px 28px rgba(15, 23, 42, 0.22);
+      transition: transform 0.08s ease;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased pb-10">
+
+  <!-- Confetti Overlay Canvas -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Main Container -->
+  <div class="max-w-5xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6">
+
+    <!-- Header & Progress Bar -->
+    <header class="bg-white/90 backdrop-blur-md rounded-3xl shadow-md border-2 border-emerald-100 p-4 sm:p-5 mb-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Title & Subtitle -->
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-pink-400 to-rose-500 flex items-center justify-center shadow-md shrink-0">
+            <span class="text-2xl sm:text-3xl" role="img" aria-label="Flower">🌺</span>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-3xl font-bold text-emerald-700 leading-tight">
+              Flower Explorer!
+            </h1>
+            <p class="text-xs sm:text-sm font-bold text-slate-500">
+              Primary 4 Science Revision • Structure of a Flower
+            </p>
+          </div>
+        </div>
+
+        <!-- Star Progress & Sound Toggle -->
+        <div class="flex items-center gap-2 sm:gap-3 ml-auto">
+          <!-- Stars Earned Pill -->
+          <div class="flex items-center gap-1.5 bg-amber-50 border-2 border-amber-200 rounded-2xl px-3 py-1.5" title="Complete all 4 games to earn 4 stars!">
+            <span class="text-xs font-extrabold text-amber-700 uppercase tracking-wide hidden sm:inline">Stars:</span>
+            <span id="star-label" class="text-xl transition-transform">☆</span>
+            <span id="star-match" class="text-xl transition-transform">☆</span>
+            <span id="star-memory" class="text-xl transition-transform">☆</span>
+            <span id="star-spell" class="text-xl transition-transform">☆</span>
+          </div>
+
+          <!-- Sound Toggle Button -->
+          <button id="soundToggleBtn" type="button"
+            class="btn-bubble bg-sky-100 hover:bg-sky-200 text-sky-700 border-2 border-sky-300 rounded-2xl px-3 py-2 font-display font-semibold text-sm flex items-center gap-1.5"
+            aria-label="Toggle sound effects">
+            <span id="soundIcon">🔊</span>
+            <span class="hidden sm:inline" id="soundLabel">Sound On</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode Navigation Tabs -->
+      <nav class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mt-4" aria-label="Game Modes">
+        <button id="tab-label" type="button" onclick="switchMode('label')"
+          class="btn-bubble rounded-2xl py-2.5 px-2 sm:px-4 font-display font-semibold text-xs sm:text-base flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 border-2">
+          <span class="text-lg sm:text-xl">🏷️</span>
+          <span>1. Label Parts</span>
+        </button>
+        <button id="tab-match" type="button" onclick="switchMode('match')"
+          class="btn-bubble rounded-2xl py-2.5 px-2 sm:px-4 font-display font-semibold text-xs sm:text-base flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 border-2">
+          <span class="text-lg sm:text-xl">🔗</span>
+          <span>2. Match Functions</span>
+        </button>
+        <button id="tab-memory" type="button" onclick="switchMode('memory')"
+          class="btn-bubble rounded-2xl py-2.5 px-2 sm:px-4 font-display font-semibold text-xs sm:text-base flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 border-2">
+          <span class="text-lg sm:text-xl">🃏</span>
+          <span>3. Picture Match</span>
+        </button>
+        <button id="tab-spell" type="button" onclick="switchMode('spell')"
+          class="btn-bubble rounded-2xl py-2.5 px-2 sm:px-4 font-display font-semibold text-xs sm:text-base flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 border-2">
+          <span class="text-lg sm:text-xl">✏️</span>
+          <span>4. Spell Words</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Friendly Feedback Banner -->
+    <div id="feedbackBanner"
+      class="rounded-2xl px-4 py-3 mb-5 border-2 font-bold text-sm sm:text-base flex items-center justify-center gap-2 text-center transition-all duration-300 bg-sky-50 border-sky-200 text-sky-800">
+      <span id="feedbackEmoji" class="text-xl">💡</span>
+      <span id="feedbackText">Drag a word card onto a pointer box on the flower (or tap both)!</span>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- MODE 1: LABEL THE FLOWER (Worksheet Part A)               -->
+    <!-- ========================================================= -->
+    <section id="mode-label" class="bg-white rounded-3xl shadow-lg border-2 border-emerald-100 p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-bold text-emerald-700">Part A: Label the Parts of a Flower</h2>
+          <p class="text-xs sm:text-sm text-slate-500 font-semibold">
+            Drag each word card to the pointer box (or directly onto the flower part) to match its location!
+          </p>
+        </div>
+        <button type="button" onclick="initLabelGame()"
+          class="btn-bubble bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-2 border-emerald-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-display font-semibold">
+          🔄 Reset
+        </button>
+      </div>
+
+      <!-- Unified Interactive Flower Diagram with Pointer-Attached Drop Zones -->
+      <div class="bg-gradient-to-b from-sky-50/70 to-emerald-50/70 rounded-3xl border-2 border-emerald-100 p-2 sm:p-5 mb-5">
+        <div id="flowerDiagramStage" class="relative w-full max-w-2xl mx-auto aspect-[5/3] select-none">
+
+          <!-- Custom Lily SVG Diagram with 4 Pointer Lines leading directly to the Drop Boxes -->
+          <svg id="flowerSvg" viewBox="0 0 600 360" class="w-full h-full drop-shadow-sm" role="img" aria-label="Diagram of a lily flower with pointer lines to pistil, stamen, petal, and sepal">
+            <!-- Pointer Line: Top-Left Box -> Pistil (center top stigma) -->
+            <line id="ptr-line-pistil" x1="168" y1="88" x2="297" y2="88" stroke="#64748b" stroke-width="3.2" stroke-linecap="round" />
+            <circle cx="297" cy="88" r="6" fill="#9333ea" stroke="#ffffff" stroke-width="2" />
+
+            <!-- Pointer Line: Top-Right Box -> Stamen (pollen anther) -->
+            <line id="ptr-line-stamen" x1="432" y1="88" x2="337" y2="123" stroke="#64748b" stroke-width="3.2" stroke-linecap="round" />
+            <circle cx="337" cy="123" r="6" fill="#d97706" stroke="#ffffff" stroke-width="2" />
+
+            <!-- Pointer Line: Bottom-Left Box -> Sepal (outer green base leaf) -->
+            <line id="ptr-line-sepal" x1="168" y1="242" x2="272" y2="237" stroke="#64748b" stroke-width="3.2" stroke-linecap="round" />
+            <circle cx="272" cy="237" r="6" fill="#059669" stroke="#ffffff" stroke-width="2" />
+
+            <!-- Pointer Line: Bottom-Right Box -> Petal (colorful lily petal) -->
+            <line id="ptr-line-petal" x1="432" y1="242" x2="366" y2="214" stroke="#64748b" stroke-width="3.2" stroke-linecap="round" />
+            <circle cx="366" cy="214" r="6" fill="#e11d48" stroke="#ffffff" stroke-width="2" />
+
+            <!-- Centered & Scaled Flower Illustration -->
+            <g transform="translate(300, 180) scale(0.85) translate(-208, -175)">
+              <!-- Stem -->
+              <path d="M204 242 L201 328 Q208 332 215 328 L212 242 Z" fill="#15803d" stroke="#14532d" stroke-width="2.5" />
+
+              <!-- SEPAL GROUP (Green outer leaf-like parts at the base) -->
+              <g id="svg-sepal" data-part="sepal" class="svg-part cursor-pointer" onclick="handleZoneClick('sepal')">
+                <path d="M196 244 C165 245, 138 225, 128 205 C146 205, 174 218, 198 232 Z" fill="#22c55e" stroke="#15803d" stroke-width="2.5" />
+                <path d="M200 248 C178 265, 152 272, 138 264 C150 248, 172 238, 198 238 Z" fill="#4ade80" stroke="#15803d" stroke-width="2.5" />
+                <path d="M220 244 C248 246, 274 226, 286 208 C266 208, 240 218, 218 232 Z" fill="#22c55e" stroke="#15803d" stroke-width="2.5" />
+                <path d="M188 228 Q208 258 228 228 Q208 242 188 228 Z" fill="#16a34a" stroke="#14532d" stroke-width="2.5" />
+              </g>
+
+              <!-- PETAL GROUP (Large, vibrant lily petals) -->
+              <g id="svg-petal" data-part="petal" class="svg-part cursor-pointer" onclick="handleZoneClick('petal')">
+                <path d="M202 205 C160 170, 120 110, 145 75 C170 60, 196 108, 206 168 Z" fill="#fbcfe8" stroke="#db2777" stroke-width="2.5" />
+                <path d="M214 205 C256 170, 296 110, 271 75 C246 60, 220 108, 210 168 Z" fill="#fbcfe8" stroke="#db2777" stroke-width="2.5" />
+                <path d="M200 215 C140 205, 86 185, 76 146 C94 122, 156 138, 202 188 Z" fill="#f9a8d4" stroke="#db2777" stroke-width="2.5" />
+                <path d="M192 202 C152 184, 114 168, 92 150" fill="none" stroke="#ec4899" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
+                <path d="M216 215 C276 205, 330 185, 340 146 C322 122, 260 138, 214 188 Z" fill="#f9a8d4" stroke="#db2777" stroke-width="2.5" />
+                <path d="M224 202 C264 184, 302 168, 324 150" fill="none" stroke="#ec4899" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
+                <path d="M204 218 C176 244, 134 256, 114 236 C116 206, 158 192, 202 202 Z" fill="#f472b6" stroke="#be185d" stroke-width="2.5" />
+                <path d="M212 218 C240 244, 282 262, 304 238 C302 204, 260 190, 214 202 Z" fill="#f472b6" stroke="#be185d" stroke-width="2.5" />
+                <circle cx="176" cy="182" r="2.2" fill="#be185d" opacity="0.6" />
+                <circle cx="164" cy="174" r="2" fill="#be185d" opacity="0.6" />
+                <circle cx="242" cy="182" r="2.2" fill="#be185d" opacity="0.6" />
+                <circle cx="254" cy="174" r="2" fill="#be185d" opacity="0.6" />
+                <circle cx="256" cy="220" r="2.2" fill="#9d174d" opacity="0.55" />
+                <circle cx="268" cy="226" r="2" fill="#9d174d" opacity="0.55" />
+              </g>
+
+              <!-- STAMEN GROUP (Male parts with filaments & pollen-covered anthers) -->
+              <g id="svg-stamen" data-part="stamen" class="svg-part cursor-pointer" onclick="handleZoneClick('stamen')">
+                <path d="M201 198 Q182 150 172 118" fill="none" stroke="#ca8a04" stroke-width="3.5" stroke-linecap="round" />
+                <ellipse cx="171" cy="113" rx="6.5" ry="12" transform="rotate(-18 171 113)" fill="#f59e0b" stroke="#92400e" stroke-width="2" />
+                <path d="M204 198 Q192 156 188 130" fill="none" stroke="#ca8a04" stroke-width="3.5" stroke-linecap="round" />
+                <ellipse cx="187" cy="124" rx="6" ry="11" transform="rotate(-8 187 124)" fill="#f59e0b" stroke="#92400e" stroke-width="2" />
+                <path d="M212 198 Q224 156 228 130" fill="none" stroke="#ca8a04" stroke-width="3.5" stroke-linecap="round" />
+                <ellipse cx="229" cy="124" rx="6" ry="11" transform="rotate(8 229 124)" fill="#f59e0b" stroke="#92400e" stroke-width="2" />
+                <path d="M215 198 Q236 150 246 116" fill="none" stroke="#ca8a04" stroke-width="3.5" stroke-linecap="round" />
+                <ellipse cx="248" cy="111" rx="7" ry="12.5" transform="rotate(20 248 111)" fill="#f59e0b" stroke="#92400e" stroke-width="2" />
+                <circle cx="255" cy="102" r="2" fill="#fde047" />
+                <circle cx="242" cy="100" r="1.8" fill="#fde047" />
+                <circle cx="165" cy="104" r="2" fill="#fde047" />
+              </g>
+
+              <!-- PISTIL GROUP (Central female part: style + stigma at top) -->
+              <g id="svg-pistil" data-part="pistil" class="svg-part cursor-pointer" onclick="handleZoneClick('pistil')">
+                <path d="M204 202 Q204 140 205 78 L211 78 Q212 140 212 202 Z" fill="#a855f7" stroke="#6b21a8" stroke-width="2.2" />
+                <ellipse cx="208" cy="72" rx="12" ry="7" fill="#c084fc" stroke="#6b21a8" stroke-width="2.5" />
+                <ellipse cx="208" cy="70" rx="6" ry="2.8" fill="#f3e8ff" opacity="0.8" />
+              </g>
+            </g>
+
+            <!-- Re-draw pointer dots on top of flower so kids clearly see the exact target spot -->
+            <circle cx="297" cy="88" r="5.5" fill="#9333ea" stroke="#ffffff" stroke-width="2" class="pointer-events-none" />
+            <circle cx="337" cy="123" r="5.5" fill="#d97706" stroke="#ffffff" stroke-width="2" class="pointer-events-none" />
+            <circle cx="272" cy="237" r="5.5" fill="#059669" stroke="#ffffff" stroke-width="2" class="pointer-events-none" />
+            <circle cx="366" cy="214" r="5.5" fill="#e11d48" stroke="#ffffff" stroke-width="2" class="pointer-events-none" />
+          </svg>
+
+          <!-- Pointer Box 1: Top-Left (Pistil) -->
+          <button type="button" id="zone-pistil" data-part="pistil"
+            style="left: 1.5%; top: 14%; width: 26.5%; height: 21%;"
+            class="label-zone absolute rounded-xl sm:rounded-2xl border-2 border-dashed border-slate-400 bg-white/95 hover:bg-amber-50 px-1.5 sm:px-3 flex items-center justify-center transition-all shadow-sm cursor-pointer"
+            onclick="handleZoneClick('pistil')">
+            <span class="zone-text font-display text-xs sm:text-lg font-bold text-slate-400">Drop here</span>
+          </button>
+
+          <!-- Pointer Box 2: Bottom-Left (Sepal) -->
+          <button type="button" id="zone-sepal" data-part="sepal"
+            style="left: 1.5%; top: 57%; width: 26.5%; height: 21%;"
+            class="label-zone absolute rounded-xl sm:rounded-2xl border-2 border-dashed border-slate-400 bg-white/95 hover:bg-amber-50 px-1.5 sm:px-3 flex items-center justify-center transition-all shadow-sm cursor-pointer"
+            onclick="handleZoneClick('sepal')">
+            <span class="zone-text font-display text-xs sm:text-lg font-bold text-slate-400">Drop here</span>
+          </button>
+
+          <!-- Pointer Box 3: Top-Right (Stamen) -->
+          <button type="button" id="zone-stamen" data-part="stamen"
+            style="right: 1.5%; top: 14%; width: 26.5%; height: 21%;"
+            class="label-zone absolute rounded-xl sm:rounded-2xl border-2 border-dashed border-slate-400 bg-white/95 hover:bg-amber-50 px-1.5 sm:px-3 flex items-center justify-center transition-all shadow-sm cursor-pointer"
+            onclick="handleZoneClick('stamen')">
+            <span class="zone-text font-display text-xs sm:text-lg font-bold text-slate-400">Drop here</span>
+          </button>
+
+          <!-- Pointer Box 4: Bottom-Right (Petal) -->
+          <button type="button" id="zone-petal" data-part="petal"
+            style="right: 1.5%; top: 57%; width: 26.5%; height: 21%;"
+            class="label-zone absolute rounded-xl sm:rounded-2xl border-2 border-dashed border-slate-400 bg-white/95 hover:bg-amber-50 px-1.5 sm:px-3 flex items-center justify-center transition-all shadow-sm cursor-pointer"
+            onclick="handleZoneClick('petal')">
+            <span class="zone-text font-display text-xs sm:text-lg font-bold text-slate-400">Drop here</span>
+          </button>
+
+        </div>
+      </div>
+
+      <!-- Word Bank (Draggable & Tappable) -->
+      <div>
+        <p class="text-center text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-3">
+          Word Bank — Drag a word to its pointer!
+        </p>
+        <div id="labelWordBank" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MODE 2: MATCH PARTS & FUNCTIONS (Worksheet Part B)        -->
+    <!-- ========================================================= -->
+    <section id="mode-match" class="hidden bg-white rounded-3xl shadow-lg border-2 border-emerald-100 p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-bold text-emerald-700">Part B: Match Parts with Functions</h2>
+          <p class="text-xs sm:text-sm text-slate-500 font-semibold">
+            Tap a flower part on the left, then tap what it does on the right!
+          </p>
+        </div>
+        <button type="button" onclick="initMatchGame()"
+          class="btn-bubble bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-2 border-emerald-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-display font-semibold">
+          🔀 Shuffle
+        </button>
+      </div>
+
+      <!-- Matching Board with SVG Connecting Lines Overlay -->
+      <div id="matchBoardContainer" class="relative py-2">
+        <!-- SVG layer for drawing glowing lines between matched dots -->
+        <svg id="matchLinesSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+        <div class="grid grid-cols-2 gap-6 sm:gap-14 relative z-20">
+          <!-- Left Column: Parts with Picture Icons & Words -->
+          <div id="matchLeftCol" class="flex flex-col gap-3 sm:gap-4">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Right Column: Functions -->
+          <div id="matchRightCol" class="flex flex-col gap-3 sm:gap-4">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MODE 3: PICTURE & WORD MEMORY MATCH                       -->
+    <!-- ========================================================= -->
+    <section id="mode-memory" class="hidden bg-white rounded-3xl shadow-lg border-2 border-emerald-100 p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-bold text-emerald-700">Picture &amp; Word Memory Match</h2>
+          <p class="text-xs sm:text-sm text-slate-500 font-semibold">
+            Flip two cards to find matching pairs!
+          </p>
+        </div>
+
+        <!-- Sub-mode toggle & Reset -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex bg-slate-100 p-1 rounded-2xl border border-slate-200">
+            <button id="memMode-picWord" type="button" onclick="setMemoryVariant('picWord')"
+              class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-display font-semibold transition-all">
+              🖼️ Picture + Word
+            </button>
+            <button id="memMode-partFunc" type="button" onclick="setMemoryVariant('partFunc')"
+              class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-display font-semibold transition-all">
+              ✨ Part + Function
+            </button>
+          </div>
+          <button type="button" onclick="initMemoryGame()"
+            class="btn-bubble bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-2 border-emerald-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-display font-semibold">
+            🔄 New Deal
+          </button>
+        </div>
+      </div>
+
+      <!-- Moves & Pairs Counter -->
+      <div class="flex items-center justify-center gap-4 mb-4">
+        <div class="bg-violet-50 border-2 border-violet-200 rounded-2xl px-4 py-1.5 text-xs sm:text-sm font-extrabold text-violet-700">
+          Matches: <span id="memMatchesCount">0</span> / 4
+        </div>
+        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl px-4 py-1.5 text-xs sm:text-sm font-extrabold text-amber-700">
+          Flips: <span id="memMovesCount">0</span>
+        </div>
+      </div>
+
+      <!-- 4x2 Card Grid -->
+      <div id="memoryGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 max-w-3xl mx-auto">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MODE 4: SPELL THE FLOWER PARTS                            -->
+    <!-- ========================================================= -->
+    <section id="mode-spell" class="hidden bg-white rounded-3xl shadow-lg border-2 border-emerald-100 p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-bold text-emerald-700">Level 4: Spell the Flower Parts</h2>
+          <p class="text-xs sm:text-sm text-slate-500 font-semibold">
+            Tap the letter tiles (or type on your keyboard) to spell each flower part!
+          </p>
+        </div>
+        <button type="button" onclick="initSpellGame()"
+          class="btn-bubble bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-2 border-emerald-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-display font-semibold">
+          🔄 Restart
+        </button>
+      </div>
+
+      <!-- Progress Pills -->
+      <div class="flex items-center justify-center gap-2 mb-5">
+        <div class="bg-violet-50 border-2 border-violet-200 rounded-2xl px-4 py-1.5 text-xs sm:text-sm font-extrabold text-violet-700">
+          Word <span id="spellProgressNum">1</span> of 4
+        </div>
+        <div id="spellProgressDots" class="flex items-center gap-1.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Picture & Clue Card -->
+      <div class="max-w-lg mx-auto bg-gradient-to-b from-sky-50/80 to-emerald-50/80 rounded-3xl border-2 border-emerald-100 p-5 sm:p-6 mb-5 text-center">
+        <div id="spellPartIcon" class="flex justify-center mb-3">
+          <!-- Zoomed-in SVG icon populated dynamically -->
+        </div>
+        <div id="spellPartFunction" class="inline-flex items-center gap-2 bg-white border-2 border-slate-200 rounded-2xl px-4 py-2 text-sm sm:text-base font-extrabold text-slate-700 shadow-sm">
+          <!-- Function clue populated dynamically -->
+        </div>
+        <p id="spellPartClue" class="text-xs sm:text-sm font-bold text-slate-500 mt-2">
+          <!-- Short clue populated dynamically -->
+        </p>
+
+        <!-- Answer Letter Slots -->
+        <div id="spellSlotsContainer" class="flex items-center justify-center flex-wrap gap-2 sm:gap-3 mt-6">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Scrambled Letter Bank -->
+      <div class="max-w-lg mx-auto">
+        <p class="text-center text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-3">
+          Tap Letters to Spell
+        </p>
+        <div id="spellLetterBank" class="flex items-center justify-center flex-wrap gap-2.5 sm:gap-3 mb-5">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Helper Action Buttons -->
+        <div class="flex items-center justify-center flex-wrap gap-2.5 sm:gap-3">
+          <button type="button" onclick="undoSpellLetter()"
+            class="btn-bubble bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-300 rounded-2xl px-4 py-2 font-display font-semibold text-xs sm:text-sm">
+            ⌫ Undo
+          </button>
+          <button type="button" onclick="clearSpellSlots()"
+            class="btn-bubble bg-rose-50 hover:bg-rose-100 text-rose-700 border-2 border-rose-300 rounded-2xl px-4 py-2 font-display font-semibold text-xs sm:text-sm">
+            🧹 Clear
+          </button>
+          <button type="button" onclick="giveSpellHint()"
+            class="btn-bubble bg-amber-100 hover:bg-amber-200 text-amber-800 border-2 border-amber-300 rounded-2xl px-4 py-2 font-display font-semibold text-xs sm:text-sm">
+            💡 Hint Letter
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Study Cheat-Sheet Drawer (Optional helper for kids) -->
+    <div class="mt-6 text-center">
+      <button type="button" onclick="toggleStudyCard()"
+        class="btn-bubble bg-white hover:bg-amber-50 text-amber-700 border-2 border-amber-300 rounded-2xl px-5 py-2.5 font-display font-semibold text-sm inline-flex items-center gap-2">
+        <span>📖</span>
+        <span id="studyToggleText">Peek at Revision Notes</span>
+      </button>
+
+      <div id="studyCard" class="hidden mt-4 bg-white rounded-3xl shadow-md border-2 border-amber-200 p-4 sm:p-5 text-left">
+        <h3 class="font-display text-lg font-bold text-amber-700 mb-3 text-center">
+          🌼 Flower Revision Notes (Book 4A Chapter 6)
+        </h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" id="studyNotesGrid">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- CELEBRATION MODAL (Replaces alert/confirm)                -->
+  <!-- ========================================================= -->
+  <div id="celebrationModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 text-center shadow-2xl border-4 border-amber-300 animate-pop">
+      <div id="modalEmoji" class="text-6xl mb-2">🌟</div>
+      <h2 id="modalTitle" class="font-display text-2xl sm:text-3xl font-bold text-emerald-700 mb-2">
+        Awesome Job!
+      </h2>
+      <p id="modalMessage" class="text-slate-600 font-bold text-sm sm:text-base mb-5">
+        You matched every part of the flower!
+      </p>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button type="button" onclick="closeModal()"
+          class="btn-bubble bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-300 rounded-2xl px-5 py-2.5 font-display font-semibold">
+          Play Again
+        </button>
+        <button id="modalNextBtn" type="button" onclick="goToNextMode()"
+          class="btn-bubble bg-gradient-to-r from-emerald-400 to-teal-500 text-white border-2 border-emerald-600 rounded-2xl px-5 py-2.5 font-display font-semibold">
+          Next Game ➡️
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- JAVASCRIPT GAME ENGINE                                    -->
+  <!-- ========================================================= -->
+  <script>
+    /**
+     * Core educational data matching the Primary 4 Science Worksheet:
+     * Book 4A: Chapter 6 - Reproduction and Heredity of Plants
+     */
+    const FLOWER_PARTS = [
+      {
+        id: 'pistil',
+        name: 'Pistil',
+        func: 'Receives pollen',
+        funcEmoji: '🎯',
+        color: '#9333ea',
+        bgClass: 'bg-purple-50 border-purple-300 text-purple-800',
+        pillClass: 'bg-purple-100 border-purple-400 text-purple-900',
+        hint: 'The pistil is the tall central stalk with a sticky top that receives pollen.',
+        shortClue: 'Tall center stalk'
+      },
+      {
+        id: 'stamen',
+        name: 'Stamen',
+        func: 'Produces pollen',
+        funcEmoji: '✨',
+        color: '#d97706',
+        bgClass: 'bg-amber-50 border-amber-300 text-amber-800',
+        pillClass: 'bg-amber-100 border-amber-400 text-amber-900',
+        hint: 'Stamens surround the pistil and have yellow anthers that produce pollen.',
+        shortClue: 'Pollen-making stalks'
+      },
+      {
+        id: 'petal',
+        name: 'Petal',
+        func: 'Attracts insects for pollination',
+        funcEmoji: '🐝',
+        color: '#e11d48',
+        bgClass: 'bg-rose-50 border-rose-300 text-rose-800',
+        pillClass: 'bg-rose-100 border-rose-400 text-rose-900',
+        hint: 'Petals are the big, bright, colorful parts that attract bees and butterflies!',
+        shortClue: 'Bright & colorful'
+      },
+      {
+        id: 'sepal',
+        name: 'Sepal',
+        func: 'Protects an unopened flower',
+        funcEmoji: '🛡️',
+        color: '#059669',
+        bgClass: 'bg-emerald-50 border-emerald-300 text-emerald-800',
+        pillClass: 'bg-emerald-100 border-emerald-400 text-emerald-900',
+        hint: 'Sepals are the green leaf-like parts on the OUTSIDE base under the petals (not the inside ovary!).',
+        shortClue: 'Green outer base leaf'
+      }
+    ];
+
+    /**
+     * Generates a crisp, zoomed-in SVG illustration for each specific flower part.
+     * Used in Match Functions, Memory Match, and Revision Notes.
+     */
+    function getPartIconSVG(partId, sizeClass = 'w-14 h-14') {
+      const svgs = {
+        pistil: `
+          <svg viewBox="0 0 80 80" class="${sizeClass}" aria-hidden="true">
+            <circle cx="40" cy="40" r="36" fill="#f3e8ff" />
+            <!-- Faded petals in background for context -->
+            <path d="M40 62 C22 54 14 38 20 26 C28 32 34 44 40 54 Z" fill="#fbcfe8" opacity="0.55" />
+            <path d="M40 62 C58 54 66 38 60 26 C52 32 46 44 40 54 Z" fill="#fbcfe8" opacity="0.55" />
+            <!-- Highlighted Pistil -->
+            <path d="M36 64 Q36 42 37 22 L43 22 Q44 42 44 64 Z" fill="#a855f7" stroke="#6b21a8" stroke-width="2.5" />
+            <ellipse cx="40" cy="20" rx="11" ry="6.5" fill="#c084fc" stroke="#6b21a8" stroke-width="2.5" />
+            <!-- Incoming pollen dot -->
+            <circle cx="40" cy="11" r="3" fill="#f59e0b" />
+          </svg>`,
+        stamen: `
+          <svg viewBox="0 0 80 80" class="${sizeClass}" aria-hidden="true">
+            <circle cx="40" cy="40" r="36" fill="#fef3c7" />
+            <!-- Three stamens with glowing pollen -->
+            <path d="M36 66 Q24 44 22 26" fill="none" stroke="#ca8a04" stroke-width="3.5" stroke-linecap="round" />
+            <ellipse cx="21" cy="23" rx="6" ry="10" transform="rotate(-15 21 23)" fill="#f59e0b" stroke="#92400e" stroke-width="2" />
+            <path d="M40 66 Q40 42 40 24" fill="none" stroke="#ca8a04" stroke-width="3.5" stroke-linecap="round" />
+            <ellipse cx="40" cy="21" rx="6.5" ry="10.5" fill="#f59e0b" stroke="#92400e" stroke-width="2" />
+            <path d="M44 66 Q56 44 58 26" fill="none" stroke="#ca8a04" stroke-width="3.5" stroke-linecap="round" />
+            <ellipse cx="59" cy="23" rx="6" ry="10" transform="rotate(15 59 23)" fill="#f59e0b" stroke="#92400e" stroke-width="2" />
+            <!-- Floating pollen grains -->
+            <circle cx="30" cy="14" r="2.5" fill="#eab308" />
+            <circle cx="51" cy="14" r="2.5" fill="#eab308" />
+            <circle cx="40" cy="9" r="2" fill="#eab308" />
+          </svg>`,
+        petal: `
+          <svg viewBox="0 0 80 80" class="${sizeClass}" aria-hidden="true">
+            <circle cx="40" cy="40" r="36" fill="#ffe4e6" />
+            <!-- Bright colorful petal -->
+            <path d="M40 66 C16 56 12 24 40 12 C68 24 64 56 40 66 Z" fill="#f472b6" stroke="#be185d" stroke-width="2.8" />
+            <path d="M40 62 C38 46 38 30 40 18" fill="none" stroke="#fbcfe8" stroke-width="2.5" stroke-linecap="round" />
+            <circle cx="32" cy="40" r="2.2" fill="#9d174d" opacity="0.6" />
+            <circle cx="48" cy="40" r="2.2" fill="#9d174d" opacity="0.6" />
+            <circle cx="40" cy="30" r="2.2" fill="#9d174d" opacity="0.6" />
+          </svg>`,
+        sepal: `
+          <svg viewBox="0 0 80 80" class="${sizeClass}" aria-hidden="true">
+            <circle cx="40" cy="40" r="36" fill="#d1fae5" />
+            <!-- Unopened pink bud tip peeking out -->
+            <path d="M30 34 C30 16 50 16 50 34 Z" fill="#f9a8d4" stroke="#db2777" stroke-width="2" />
+            <!-- Green Sepals wrapping & protecting the base -->
+            <path d="M40 58 C20 54 16 32 24 22 C30 28 36 40 40 52 Z" fill="#22c55e" stroke="#15803d" stroke-width="2.4" />
+            <path d="M40 58 C60 54 64 32 56 22 C50 28 44 40 40 52 Z" fill="#22c55e" stroke="#15803d" stroke-width="2.4" />
+            <path d="M30 50 Q40 64 50 50 Q40 34 30 50 Z" fill="#4ade80" stroke="#15803d" stroke-width="2.4" />
+            <rect x="37" y="56" width="6" height="14" rx="2" fill="#15803d" />
+          </svg>`
+      };
+      return svgs[partId] || '';
+    }
+
+    // =========================================================
+    // GLOBAL STATE & SOUND SYNTHESIZER (Tone.js)
+    // =========================================================
+    let currentMode = 'label'; // 'label' | 'match' | 'memory' | 'spell'
+    let soundEnabled = true;
+    let synth = null;
+    const starsEarned = { label: false, match: false, memory: false, spell: false };
+
+    // Initialize Tone.js synth safely on first user gesture
+    function ensureAudioReady() {
+      if (!soundEnabled || typeof Tone === 'undefined') return false;
+      try {
+        if (Tone.context.state !== 'running') {
+          Tone.start();
+        }
+        if (!synth) {
+          synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.02, decay: 0.12, sustain: 0.08, release: 0.25 }
+          }).toDestination();
+          synth.volume.value = -8;
+        }
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function playSound(type) {
+      if (!ensureAudioReady()) return;
+      try {
+        const now = Tone.now();
+        if (type === 'tap') {
+          synth.triggerAttackRelease('C5', '16n', now);
+        } else if (type === 'correct') {
+          synth.triggerAttackRelease('E5', '16n', now);
+          synth.triggerAttackRelease('G5', '16n', now + 0.09);
+          synth.triggerAttackRelease('C6', '8n', now + 0.18);
+        } else if (type === 'wrong') {
+          synth.triggerAttackRelease('C4', '16n', now);
+          synth.triggerAttackRelease('A3', '8n', now + 0.12);
+        } else if (type === 'win') {
+          const notes = ['C5', 'E5', 'G5', 'C6'];
+          notes.forEach((n, i) => synth.triggerAttackRelease(n, '8n', now + i * 0.11));
+        }
+      } catch (err) {
+        // Ignore audio errors gracefully
+      }
+    }
+
+    // Toggle Sound Button
+    document.getElementById('soundToggleBtn').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundIcon').textContent = soundEnabled ? '🔊' : '🔇';
+      document.getElementById('soundLabel').textContent = soundEnabled ? 'Sound On' : 'Sound Off';
+      if (soundEnabled) playSound('tap');
+    });
+
+    // Helper: Fisher-Yates shuffle
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // Friendly Banner Feedback Helper
+    function setFeedback(emoji, text, style = 'info') {
+      const banner = document.getElementById('feedbackBanner');
+      const emojiEl = document.getElementById('feedbackEmoji');
+      const textEl = document.getElementById('feedbackText');
+
+      emojiEl.textContent = emoji;
+      textEl.textContent = text;
+
+      const styles = {
+        info: 'bg-sky-50 border-sky-200 text-sky-800',
+        success: 'bg-emerald-50 border-emerald-300 text-emerald-800',
+        warn: 'bg-amber-50 border-amber-300 text-amber-800'
+      };
+      banner.className = `rounded-2xl px-4 py-3 mb-5 border-2 font-bold text-sm sm:text-base flex items-center justify-center gap-2 text-center transition-all duration-300 ${styles[style] || styles.info}`;
+    }
+
+    // Update Star Progress UI
+    function awardStar(modeKey) {
+      starsEarned[modeKey] = true;
+      const el = document.getElementById(`star-${modeKey}`);
+      if (el) {
+        el.textContent = '⭐';
+        el.classList.add('animate-pop');
+      }
+    }
+
+    // Switch between the 4 game modes
+    function switchMode(mode) {
+      playSound('tap');
+      currentMode = mode;
+
+      const modes = ['label', 'match', 'memory', 'spell'];
+      modes.forEach(m => {
+        const sec = document.getElementById(`mode-${m}`);
+        const tab = document.getElementById(`tab-${m}`);
+        if (m === mode) {
+          sec.classList.remove('hidden');
+          tab.className = 'btn-bubble rounded-2xl py-2.5 px-2 sm:px-4 font-display font-semibold text-xs sm:text-base flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 border-2 bg-emerald-500 text-white border-emerald-600';
+        } else {
+          sec.classList.add('hidden');
+          tab.className = 'btn-bubble rounded-2xl py-2.5 px-2 sm:px-4 font-display font-semibold text-xs sm:text-base flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 border-2 bg-slate-50 hover:bg-emerald-50 text-slate-600 border-slate-200';
+        }
+      });
+
+      if (mode === 'label') {
+        setFeedback('🏷️', 'Drag a word card onto a pointer box on the flower (or tap both)!', 'info');
+      } else if (mode === 'match') {
+        setFeedback('🔗', 'Tap a flower part on the left, then tap its function on the right!', 'info');
+        // Redraw lines after section becomes visible
+        setTimeout(drawMatchLines, 50);
+      } else if (mode === 'memory') {
+        setFeedback('🃏', 'Flip two cards to match the flower pictures and words!', 'info');
+      } else if (mode === 'spell') {
+        setFeedback('✏️', 'Look at the picture and clue, then tap the letters to spell the word!', 'info');
+      }
+    }
+
+    // =========================================================
+    // MODE 1: LABEL THE FLOWER LOGIC (Part A - Drag & Tap)
+    // =========================================================
+    let selectedLabelWord = null;
+    let labeledParts = new Set();
+    let activeDragState = null;
+
+    function initLabelGame() {
+      selectedLabelWord = null;
+      labeledParts = new Set();
+      cleanupActiveDrag();
+
+      // Reset drop zones & pointer lines
+      FLOWER_PARTS.forEach(part => {
+        const zone = document.getElementById(`zone-${part.id}`);
+        zone.classList.remove('bg-emerald-100', 'border-emerald-500', 'border-solid', 'animate-pop', 'drop-active');
+        zone.classList.add('border-dashed', 'bg-white/95', 'border-slate-400');
+        zone.disabled = false;
+        zone.querySelector('.zone-text').textContent = 'Drop here';
+        zone.querySelector('.zone-text').className = 'zone-text font-display text-xs sm:text-lg font-bold text-slate-400';
+
+        const ptrLine = document.getElementById(`ptr-line-${part.id}`);
+        if (ptrLine) {
+          ptrLine.setAttribute('stroke', '#64748b');
+          ptrLine.setAttribute('stroke-width', '3.2');
+        }
+
+        const svgEl = document.getElementById(`svg-${part.id}`);
+        if (svgEl) svgEl.classList.remove('svg-part-highlight');
+      });
+
+      // Render shuffled word bank with unified Pointer Events (works on mouse + touch!)
+      const bank = document.getElementById('labelWordBank');
+      bank.innerHTML = '';
+      const shuffled = shuffleArray(FLOWER_PARTS);
+
+      shuffled.forEach(part => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `word-btn-${part.id}`;
+        btn.dataset.part = part.id;
+        btn.className = `btn-bubble drag-card rounded-2xl p-3 sm:p-4 border-2 font-display text-lg sm:text-xl font-bold flex items-center justify-center gap-2 ${part.pillClass}`;
+        btn.innerHTML = `<span>🌸</span><span>${part.name}</span>`;
+
+        // Unified Pointer Down handler for smooth Drag-and-Drop + Tap fallback
+        btn.addEventListener('pointerdown', (e) => startWordPointerDrag(e, part, btn));
+
+        bank.appendChild(btn);
+      });
+
+      setFeedback('🏷️', 'Drag a word card onto a pointer box on the flower (or tap both)!', 'info');
+    }
+
+    // Cleans up any floating drag ghost and window listeners
+    function cleanupActiveDrag() {
+      if (!activeDragState) return;
+      if (activeDragState.ghost && activeDragState.ghost.parentNode) {
+        activeDragState.ghost.parentNode.removeChild(activeDragState.ghost);
+      }
+      if (activeDragState.sourceBtn) {
+        activeDragState.sourceBtn.classList.remove('opacity-30');
+      }
+      clearAllDropHoverEffects();
+      window.removeEventListener('pointermove', onWordPointerMove);
+      window.removeEventListener('pointerup', onWordPointerUp);
+      window.removeEventListener('pointercancel', onWordPointerUp);
+      activeDragState = null;
+    }
+
+    function clearAllDropHoverEffects() {
+      FLOWER_PARTS.forEach(p => {
+        const zone = document.getElementById(`zone-${p.id}`);
+        if (zone) zone.classList.remove('drop-active');
+        const svgEl = document.getElementById(`svg-${p.id}`);
+        if (svgEl) svgEl.classList.remove('svg-part-highlight');
+        if (!labeledParts.has(p.id)) {
+          const line = document.getElementById(`ptr-line-${p.id}`);
+          if (line) {
+            line.setAttribute('stroke', '#64748b');
+            line.setAttribute('stroke-width', '3.2');
+          }
+        }
+      });
+    }
+
+    // Hit-test pointer coordinates against the 4 pointer boxes (with generous padding) or SVG parts
+    function findDropTargetAtPoint(clientX, clientY) {
+      const padding = 14;
+      for (const part of FLOWER_PARTS) {
+        if (labeledParts.has(part.id)) continue;
+        const zone = document.getElementById(`zone-${part.id}`);
+        if (!zone) continue;
+        const rect = zone.getBoundingClientRect();
+        if (
+          clientX >= rect.left - padding &&
+          clientX <= rect.right + padding &&
+          clientY >= rect.top - padding &&
+          clientY <= rect.bottom + padding
+        ) {
+          return part.id;
+        }
+      }
+
+      // Also check if dropped directly on a flower part inside the SVG
+      const elemBelow = document.elementFromPoint(clientX, clientY);
+      if (elemBelow) {
+        const svgGroup = elemBelow.closest('.svg-part');
+        if (svgGroup && svgGroup.dataset.part && !labeledParts.has(svgGroup.dataset.part)) {
+          return svgGroup.dataset.part;
+        }
+      }
+      return null;
+    }
+
+    function startWordPointerDrag(e, part, btn) {
+      if (labeledParts.has(part.id)) return;
+      if (e.button !== undefined && e.button !== 0) return; // left click or touch only
+
+      e.preventDefault();
+      playSound('tap');
+
+      activeDragState = {
+        partId: part.id,
+        partObj: part,
+        sourceBtn: btn,
+        startX: e.clientX,
+        startY: e.clientY,
+        isDragging: false,
+        ghost: null,
+        hoveredPartId: null
+      };
+
+      window.addEventListener('pointermove', onWordPointerMove, { passive: false });
+      window.addEventListener('pointerup', onWordPointerUp);
+      window.addEventListener('pointercancel', onWordPointerUp);
+    }
+
+    function onWordPointerMove(e) {
+      if (!activeDragState) return;
+      e.preventDefault();
+
+      const dx = e.clientX - activeDragState.startX;
+      const dy = e.clientY - activeDragState.startY;
+
+      // Start visual drag once pointer moves slightly
+      if (!activeDragState.isDragging && Math.hypot(dx, dy) > 6) {
+        activeDragState.isDragging = true;
+        selectedLabelWord = activeDragState.partId;
+        highlightWordSelection(activeDragState.partId);
+        activeDragState.sourceBtn.classList.add('opacity-30');
+
+        // Create floating ghost card
+        const ghost = document.createElement('div');
+        ghost.className = `dragging-ghost rounded-2xl px-4 py-2.5 border-2 font-display text-lg sm:text-xl font-bold flex items-center gap-2 ${activeDragState.partObj.pillClass}`;
+        ghost.innerHTML = `<span>🌸</span><span>${activeDragState.partObj.name}</span>`;
+        document.body.appendChild(ghost);
+        activeDragState.ghost = ghost;
+      }
+
+      if (activeDragState.isDragging && activeDragState.ghost) {
+        activeDragState.ghost.style.left = `${e.clientX}px`;
+        activeDragState.ghost.style.top = `${e.clientY}px`;
+
+        const targetId = findDropTargetAtPoint(e.clientX, e.clientY);
+        if (targetId !== activeDragState.hoveredPartId) {
+          clearAllDropHoverEffects();
+          activeDragState.hoveredPartId = targetId;
+
+          if (targetId) {
+            const zone = document.getElementById(`zone-${targetId}`);
+            const svgEl = document.getElementById(`svg-${targetId}`);
+            const line = document.getElementById(`ptr-line-${targetId}`);
+            if (zone) zone.classList.add('drop-active');
+            if (svgEl) svgEl.classList.add('svg-part-highlight');
+            if (line) {
+              line.setAttribute('stroke', '#f59e0b');
+              line.setAttribute('stroke-width', '4.5');
+            }
+          }
+        }
+      }
+    }
+
+    function onWordPointerUp(e) {
+      if (!activeDragState) return;
+
+      const { partId, isDragging } = activeDragState;
+      const dropTargetId = isDragging ? findDropTargetAtPoint(e.clientX, e.clientY) : null;
+
+      cleanupActiveDrag();
+
+      if (isDragging) {
+        if (dropTargetId) {
+          selectedLabelWord = partId;
+          handleZoneClick(dropTargetId);
+        }
+      } else {
+        // Treated as a simple tap -> select word so tap-to-place still works too!
+        selectLabelWord(partId);
+      }
+    }
+
+    function selectLabelWord(partId) {
+      if (labeledParts.has(partId)) return;
+      selectedLabelWord = partId;
+      highlightWordSelection(partId);
+      const partObj = FLOWER_PARTS.find(p => p.id === partId);
+      setFeedback('👆', `Selected "${partObj.name}"! Drag it or tap its pointer box on the flower.`, 'info');
+    }
+
+    function highlightWordSelection(partId) {
+      FLOWER_PARTS.forEach(p => {
+        const btn = document.getElementById(`word-btn-${p.id}`);
+        if (!btn) return;
+        if (p.id === partId) {
+          btn.classList.add('selected-glow', 'ring-4', 'ring-amber-400', 'scale-105');
+        } else {
+          btn.classList.remove('selected-glow', 'ring-4', 'ring-amber-400', 'scale-105');
+        }
+      });
+    }
+
+    function handleZoneClick(targetPartId) {
+      if (labeledParts.has(targetPartId)) return;
+
+      // Gently highlight the tapped flower part on SVG
+      FLOWER_PARTS.forEach(p => {
+        const el = document.getElementById(`svg-${p.id}`);
+        if (el) el.classList.toggle('svg-part-highlight', p.id === targetPartId);
+      });
+
+      if (!selectedLabelWord) {
+        playSound('tap');
+        setFeedback('👇', 'Drag a word from the Word Bank below onto this pointer box!', 'warn');
+        return;
+      }
+
+      const zone = document.getElementById(`zone-${targetPartId}`);
+      const chosenObj = FLOWER_PARTS.find(p => p.id === selectedLabelWord);
+      const targetObj = FLOWER_PARTS.find(p => p.id === targetPartId);
+
+      if (selectedLabelWord === targetPartId) {
+        // Correct match!
+        playSound('correct');
+        labeledParts.add(targetPartId);
+        selectedLabelWord = null;
+        highlightWordSelection(null);
+
+        zone.classList.remove('border-dashed', 'bg-white/95', 'border-slate-400', 'drop-active');
+        zone.classList.add('border-solid', 'bg-emerald-100', 'border-emerald-500', 'animate-pop');
+        zone.querySelector('.zone-text').textContent = `✅ ${targetObj.name}`;
+        zone.querySelector('.zone-text').className = 'zone-text font-display text-sm sm:text-xl font-bold text-emerald-800';
+
+        // Color the pointer line to celebrate the matched part
+        const ptrLine = document.getElementById(`ptr-line-${targetPartId}`);
+        if (ptrLine) {
+          ptrLine.setAttribute('stroke', targetObj.color);
+          ptrLine.setAttribute('stroke-width', '4');
+        }
+
+        // Mark word button as used
+        const wordBtn = document.getElementById(`word-btn-${targetPartId}`);
+        if (wordBtn) {
+          wordBtn.disabled = true;
+          wordBtn.classList.add('opacity-40', 'line-through', 'pointer-events-none');
+        }
+
+        setFeedback('🎉', `Spot on! That pointer shows the ${targetObj.name} — ${targetObj.func.toLowerCase()}!`, 'success');
+
+        if (labeledParts.size === FLOWER_PARTS.length) {
+          awardStar('label');
+          setTimeout(() => {
+            showCelebration(
+              '🌺',
+              'Flower Labeled!',
+              'You labeled Pistil, Stamen, Petal, and Sepal like a Science Pro! Ready to match their functions?',
+              'match'
+            );
+          }, 450);
+        }
+      } else {
+        // Incorrect attempt — give gentle, helpful hint
+        playSound('wrong');
+        zone.classList.remove('animate-wiggle');
+        void zone.offsetWidth; // restart animation
+        zone.classList.add('animate-wiggle');
+
+        setFeedback('🤔', `Not quite "${chosenObj.name}"! Hint: ${targetObj.hint}`, 'warn');
+      }
+    }
+
+    // =========================================================
+    // MODE 2: MATCH PARTS & FUNCTIONS LOGIC (Part B)
+    // =========================================================
+    let matchSelectedLeft = null;
+    let matchSelectedRight = null;
+    let matchedPairs = new Set(); // stores part.id of matched pairs
+
+    function initMatchGame() {
+      matchSelectedLeft = null;
+      matchSelectedRight = null;
+      matchedPairs = new Set();
+
+      const leftCol = document.getElementById('matchLeftCol');
+      const rightCol = document.getElementById('matchRightCol');
+      leftCol.innerHTML = '';
+      rightCol.innerHTML = '';
+
+      // Worksheet order on left: Pistil, Stamen, Petal, Sepal
+      FLOWER_PARTS.forEach(part => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.id = `match-left-${part.id}`;
+        card.className = `btn-bubble relative w-full text-left rounded-2xl border-2 p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3 bg-white hover:bg-sky-50 border-slate-200 transition-all`;
+        card.innerHTML = `
+          <div class="shrink-0">${getPartIconSVG(part.id, 'w-11 h-11 sm:w-14 sm:h-14')}</div>
+          <div class="min-w-0 flex-1 pr-2">
+            <div class="font-display text-base sm:text-xl font-bold text-slate-800">${part.name}</div>
+            <div class="text-[11px] sm:text-xs font-bold text-slate-400 truncate">${part.shortClue}</div>
+          </div>
+          <!-- Connection Dot on right edge -->
+          <span id="dot-left-${part.id}" class="w-4 h-4 rounded-full border-2 border-slate-400 bg-white shrink-0 transition-colors"></span>
+        `;
+        card.addEventListener('click', () => handleMatchSelect('left', part.id));
+        leftCol.appendChild(card);
+      });
+
+      // Shuffled functions on right
+      const shuffledFuncs = shuffleArray(FLOWER_PARTS);
+      shuffledFuncs.forEach(part => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.id = `match-right-${part.id}`;
+        card.className = `btn-bubble relative w-full text-left rounded-2xl border-2 p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3 bg-white hover:bg-amber-50 border-slate-200 transition-all min-h-[72px] sm:min-h-[84px]`;
+        card.innerHTML = `
+          <!-- Connection Dot on left edge -->
+          <span id="dot-right-${part.id}" class="w-4 h-4 rounded-full border-2 border-slate-400 bg-white shrink-0 transition-colors"></span>
+          <span class="text-xl sm:text-2xl shrink-0" aria-hidden="true">${part.funcEmoji}</span>
+          <span class="font-bold text-xs sm:text-base text-slate-700 leading-snug">${part.func}</span>
+        `;
+        card.addEventListener('click', () => handleMatchSelect('right', part.id));
+        rightCol.appendChild(card);
+      });
+
+      drawMatchLines();
+      setFeedback('🔗', 'Tap a flower part on the left, then tap its matching function on the right!', 'info');
+    }
+
+    function handleMatchSelect(side, partId) {
+      if (matchedPairs.has(partId)) return;
+      playSound('tap');
+
+      if (side === 'left') {
+        matchSelectedLeft = partId;
+      } else {
+        matchSelectedRight = partId;
+      }
+
+      updateMatchSelectionStyles();
+
+      if (matchSelectedLeft && matchSelectedRight) {
+        if (matchSelectedLeft === matchSelectedRight) {
+          // Correct pair!
+          playSound('correct');
+          matchedPairs.add(partId);
+          const partObj = FLOWER_PARTS.find(p => p.id === partId);
+
+          const leftEl = document.getElementById(`match-left-${partId}`);
+          const rightEl = document.getElementById(`match-right-${partId}`);
+          leftEl.classList.add('animate-pop');
+          rightEl.classList.add('animate-pop');
+
+          matchSelectedLeft = null;
+          matchSelectedRight = null;
+          updateMatchSelectionStyles();
+          drawMatchLines();
+
+          setFeedback('🌟', `Great match! ${partObj.name} → ${partObj.func}.`, 'success');
+
+          if (matchedPairs.size === FLOWER_PARTS.length) {
+            awardStar('match');
+            setTimeout(() => {
+              showCelebration(
+                '🔗',
+                'All Functions Matched!',
+                'You know what every part of the flower does! Ready for the Picture & Word Memory Game?',
+                'memory'
+              );
+            }, 450);
+          }
+        } else {
+          // Incorrect pair
+          playSound('wrong');
+          const leftEl = document.getElementById(`match-left-${matchSelectedLeft}`);
+          const rightEl = document.getElementById(`match-right-${matchSelectedRight}`);
+          const leftObj = FLOWER_PARTS.find(p => p.id === matchSelectedLeft);
+
+          [leftEl, rightEl].forEach(el => {
+            el.classList.remove('animate-wiggle');
+            void el.offsetWidth;
+            el.classList.add('animate-wiggle');
+          });
+
+          setFeedback('🤔', `Try again! Hint: ${leftObj.hint}`, 'warn');
+
+          // Clear selection shortly so kids can try again cleanly
+          setTimeout(() => {
+            matchSelectedLeft = null;
+            matchSelectedRight = null;
+            updateMatchSelectionStyles();
+          }, 420);
+        }
+      }
+    }
+
+    function updateMatchSelectionStyles() {
+      FLOWER_PARTS.forEach(part => {
+        const leftEl = document.getElementById(`match-left-${part.id}`);
+        const rightEl = document.getElementById(`match-right-${part.id}`);
+        const dotL = document.getElementById(`dot-left-${part.id}`);
+        const dotR = document.getElementById(`dot-right-${part.id}`);
+
+        if (matchedPairs.has(part.id)) {
+          leftEl.className = `relative w-full text-left rounded-2xl border-2 p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3 bg-emerald-50 border-emerald-400 transition-all`;
+          rightEl.className = `relative w-full text-left rounded-2xl border-2 p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3 bg-emerald-50 border-emerald-400 transition-all min-h-[72px] sm:min-h-[84px]`;
+          dotL.style.backgroundColor = part.color;
+          dotL.style.borderColor = part.color;
+          dotR.style.backgroundColor = part.color;
+          dotR.style.borderColor = part.color;
+        } else {
+          const isLeftSel = matchSelectedLeft === part.id;
+          const isRightSel = matchSelectedRight === part.id;
+
+          leftEl.className = `btn-bubble relative w-full text-left rounded-2xl border-2 p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3 transition-all ${
+            isLeftSel ? 'bg-amber-50 border-amber-400 ring-4 ring-amber-300/60' : 'bg-white hover:bg-sky-50 border-slate-200'
+          }`;
+          rightEl.className = `btn-bubble relative w-full text-left rounded-2xl border-2 p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3 transition-all min-h-[72px] sm:min-h-[84px] ${
+            isRightSel ? 'bg-amber-50 border-amber-400 ring-4 ring-amber-300/60' : 'bg-white hover:bg-amber-50 border-slate-200'
+          }`;
+          dotL.style.backgroundColor = isLeftSel ? '#f59e0b' : '#ffffff';
+          dotL.style.borderColor = isLeftSel ? '#d97706' : '#94a3b8';
+          dotR.style.backgroundColor = isRightSel ? '#f59e0b' : '#ffffff';
+          dotR.style.borderColor = isRightSel ? '#d97706' : '#94a3b8';
+        }
+      });
+    }
+
+    // Draw colorful curved SVG lines between matched left and right dots
+    function drawMatchLines() {
+      const container = document.getElementById('matchBoardContainer');
+      const svg = document.getElementById('matchLinesSvg');
+      if (!container || !svg || currentMode !== 'match') return;
+
+      const cRect = container.getBoundingClientRect();
+      svg.setAttribute('viewBox', `0 0 ${cRect.width} ${cRect.height}`);
+      svg.innerHTML = '';
+
+      matchedPairs.forEach(partId => {
+        const part = FLOWER_PARTS.find(p => p.id === partId);
+        const dotL = document.getElementById(`dot-left-${partId}`);
+        const dotR = document.getElementById(`dot-right-${partId}`);
+        if (!dotL || !dotR) return;
+
+        const rL = dotL.getBoundingClientRect();
+        const rR = dotR.getBoundingClientRect();
+
+        const x1 = rL.left + rL.width / 2 - cRect.left;
+        const y1 = rL.top + rL.height / 2 - cRect.top;
+        const x2 = rR.left + rR.width / 2 - cRect.left;
+        const y2 = rR.top + rR.height / 2 - cRect.top;
+        const midX = (x1 + x2) / 2;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`);
+        path.setAttribute('stroke', part.color);
+        path.setAttribute('stroke-width', '4.5');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('opacity', '0.85');
+        svg.appendChild(path);
+      });
+    }
+
+    // Keep SVG lines aligned on window resize
+    window.addEventListener('resize', () => {
+      if (currentMode === 'match') drawMatchLines();
+      resizeConfettiCanvas();
+    });
+
+    // =========================================================
+    // MODE 3: PICTURE & WORD MEMORY MATCH LOGIC
+    // =========================================================
+    let memoryVariant = 'picWord'; // 'picWord' | 'partFunc'
+    let memoryCards = [];
+    let flippedIndices = [];
+    let memoryMatchedCount = 0;
+    let memoryMoves = 0;
+    let memoryLocked = false;
+
+    function setMemoryVariant(variant) {
+      playSound('tap');
+      memoryVariant = variant;
+      updateMemoryVariantButtons();
+      initMemoryGame();
+    }
+
+    function updateMemoryVariantButtons() {
+      const btn1 = document.getElementById('memMode-picWord');
+      const btn2 = document.getElementById('memMode-partFunc');
+      if (memoryVariant === 'picWord') {
+        btn1.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-display font-semibold bg-emerald-500 text-white shadow-sm';
+        btn2.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-display font-semibold text-slate-600 hover:text-emerald-700';
+      } else {
+        btn2.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-display font-semibold bg-emerald-500 text-white shadow-sm';
+        btn1.className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-display font-semibold text-slate-600 hover:text-emerald-700';
+      }
+    }
+
+    function initMemoryGame() {
+      flippedIndices = [];
+      memoryMatchedCount = 0;
+      memoryMoves = 0;
+      memoryLocked = false;
+      document.getElementById('memMatchesCount').textContent = '0';
+      document.getElementById('memMovesCount').textContent = '0';
+
+      const deck = [];
+      FLOWER_PARTS.forEach(part => {
+        if (memoryVariant === 'picWord') {
+          // Card A: Picture only
+          deck.push({
+            pairId: part.id,
+            type: 'picture',
+            contentHTML: `
+              <div class="flex flex-col items-center justify-center h-full p-2">
+                ${getPartIconSVG(part.id, 'w-20 h-20 sm:w-24 sm:h-24')}
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mt-1">Picture</span>
+              </div>
+            `,
+            bgClass: 'bg-white border-sky-300'
+          });
+          // Card B: Word + short clue
+          deck.push({
+            pairId: part.id,
+            type: 'word',
+            contentHTML: `
+              <div class="flex flex-col items-center justify-center h-full p-3 text-center">
+                <span class="text-xs font-extrabold uppercase tracking-wider opacity-70 mb-1">Word</span>
+                <span class="font-display text-2xl sm:text-3xl font-bold">${part.name}</span>
+                <span class="text-xs font-bold opacity-75 mt-1">${part.shortClue}</span>
+              </div>
+            `,
+            bgClass: part.bgClass
+          });
+        } else {
+          // Card A: Part Picture + Word
+          deck.push({
+            pairId: part.id,
+            type: 'part',
+            contentHTML: `
+              <div class="flex flex-col items-center justify-center h-full p-2 text-center">
+                ${getPartIconSVG(part.id, 'w-14 h-14 sm:w-16 sm:h-16')}
+                <span class="font-display text-lg sm:text-xl font-bold mt-1">${part.name}</span>
+              </div>
+            `,
+            bgClass: part.bgClass
+          });
+          // Card B: Function
+          deck.push({
+            pairId: part.id,
+            type: 'function',
+            contentHTML: `
+              <div class="flex flex-col items-center justify-center h-full p-3 text-center">
+                <span class="text-2xl mb-1">${part.funcEmoji}</span>
+                <span class="font-extrabold text-xs sm:text-sm text-slate-700 leading-snug">${part.func}</span>
+              </div>
+            `,
+            bgClass: 'bg-white border-amber-300'
+          });
+        }
+      });
+
+      memoryCards = shuffleArray(deck);
+      renderMemoryGrid();
+      setFeedback('🃏', 'Flip two cards to find a matching pair!', 'info');
+    }
+
+    function renderMemoryGrid() {
+      const grid = document.getElementById('memoryGrid');
+      grid.innerHTML = '';
+
+      memoryCards.forEach((card, index) => {
+        const wrapper = document.createElement('button');
+        wrapper.type = 'button';
+        wrapper.id = `mem-card-${index}`;
+        wrapper.className = 'flip-card perspective-1000 w-full aspect-[4/4.3] cursor-pointer focus:outline-none';
+        wrapper.setAttribute('aria-label', `Memory card ${index + 1}`);
+
+        wrapper.innerHTML = `
+          <div class="flip-card-inner">
+            <!-- Card Back (Face Down) -->
+            <div class="flip-card-front bg-gradient-to-br from-emerald-400 to-teal-500 border-4 border-white shadow-md flex flex-col items-center justify-center text-white">
+              <span class="text-3xl sm:text-4xl mb-1">🌼</span>
+              <span class="font-display text-xs sm:text-sm font-semibold opacity-90">Tap to flip</span>
+            </div>
+            <!-- Card Front (Face Up) -->
+            <div class="flip-card-back border-3 shadow-md ${card.bgClass}">
+              ${card.contentHTML}
+            </div>
+          </div>
+        `;
+
+        wrapper.addEventListener('click', () => handleMemoryFlip(index));
+        grid.appendChild(wrapper);
+      });
+    }
+
+    function handleMemoryFlip(index) {
+      if (memoryLocked) return;
+      const cardEl = document.getElementById(`mem-card-${index}`);
+      if (cardEl.classList.contains('flipped') || cardEl.classList.contains('matched')) return;
+
+      playSound('tap');
+      cardEl.classList.add('flipped');
+      flippedIndices.push(index);
+
+      if (flippedIndices.length === 2) {
+        memoryMoves++;
+        document.getElementById('memMovesCount').textContent = memoryMoves;
+        memoryLocked = true;
+
+        const [idx1, idx2] = flippedIndices;
+        const c1 = memoryCards[idx1];
+        const c2 = memoryCards[idx2];
+
+        if (c1.pairId === c2.pairId) {
+          // Match found!
+          setTimeout(() => {
+            playSound('correct');
+            document.getElementById(`mem-card-${idx1}`).classList.add('matched');
+            document.getElementById(`mem-card-${idx2}`).classList.add('matched');
+            memoryMatchedCount++;
+            document.getElementById('memMatchesCount').textContent = memoryMatchedCount;
+
+            const partObj = FLOWER_PARTS.find(p => p.id === c1.pairId);
+            setFeedback('✨', `Pair found! ${partObj.name} — ${partObj.func}.`, 'success');
+
+            flippedIndices = [];
+            memoryLocked = false;
+
+            if (memoryMatchedCount === FLOWER_PARTS.length) {
+              awardStar('memory');
+              setTimeout(() => {
+                showCelebration(
+                  '🏆',
+                  'Memory Champion!',
+                  `You matched all 4 pairs in just ${memoryMoves} flips! Ready to try Level 4 and spell the words?`,
+                  'spell'
+                );
+              }, 450);
+            }
+          }, 320);
+        } else {
+          // Not a match — flip both cards back over
+          setTimeout(() => {
+            playSound('wrong');
+            document.getElementById(`mem-card-${idx1}`).classList.remove('flipped');
+            document.getElementById(`mem-card-${idx2}`).classList.remove('flipped');
+            flippedIndices = [];
+            memoryLocked = false;
+            setFeedback('👀', 'Keep looking! Remember where those cards were!', 'info');
+          }, 950);
+        }
+      }
+    }
+
+    // =========================================================
+    // MODE 4: SPELL THE FLOWER PARTS LOGIC
+    // =========================================================
+    let spellQueue = [];
+    let spellWordIndex = 0;
+    let spellTiles = []; // [{ letter, used }]
+    let spellSlots = []; // [{ letter, tileIdx } | null]
+    let spellLocked = false;
+
+    function initSpellGame() {
+      spellQueue = shuffleArray(FLOWER_PARTS);
+      spellWordIndex = 0;
+      spellLocked = false;
+      loadSpellWord();
+      if (currentMode === 'spell') {
+        setFeedback('✏️', 'Look at the picture and clue, then tap the letters to spell the word!', 'info');
+      }
+    }
+
+    function loadSpellWord() {
+      const part = spellQueue[spellWordIndex];
+      const upperWord = part.name.toUpperCase();
+      spellLocked = false;
+
+      // Update progress counter & dots
+      document.getElementById('spellProgressNum').textContent = spellWordIndex + 1;
+      const dotsEl = document.getElementById('spellProgressDots');
+      dotsEl.innerHTML = '';
+      spellQueue.forEach((_, idx) => {
+        const dot = document.createElement('span');
+        if (idx < spellWordIndex) {
+          dot.className = 'w-3 h-3 rounded-full bg-emerald-500';
+        } else if (idx === spellWordIndex) {
+          dot.className = 'w-4 h-4 rounded-full bg-amber-400 ring-2 ring-amber-200';
+        } else {
+          dot.className = 'w-3 h-3 rounded-full bg-slate-200';
+        }
+        dotsEl.appendChild(dot);
+      });
+
+      // Update picture & clues
+      document.getElementById('spellPartIcon').innerHTML = getPartIconSVG(part.id, 'w-24 h-24 sm:w-28 sm:h-28 drop-shadow-sm');
+      document.getElementById('spellPartFunction').innerHTML = `<span>${part.funcEmoji}</span><span>${part.func}</span>`;
+      document.getElementById('spellPartClue').textContent = `Clue: ${part.shortClue} (${upperWord.length} letters)`;
+
+      // Scramble letters (ensure it's not already in the exact right order)
+      let letters = upperWord.split('');
+      let scrambled = shuffleArray(letters);
+      let attempts = 0;
+      while (scrambled.join('') === upperWord && attempts < 10) {
+        scrambled = shuffleArray(letters);
+        attempts++;
+      }
+
+      spellTiles = scrambled.map(ch => ({ letter: ch, used: false }));
+      spellSlots = Array(upperWord.length).fill(null);
+
+      renderSpellSlots();
+      renderSpellLetterBank();
+    }
+
+    function renderSpellSlots(status = 'normal') {
+      const container = document.getElementById('spellSlotsContainer');
+      const targetWord = spellQueue[spellWordIndex].name.toUpperCase();
+      container.innerHTML = '';
+
+      spellSlots.forEach((slot, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-11 h-12 sm:w-14 sm:h-16 rounded-2xl border-2 font-display text-2xl sm:text-3xl font-bold flex items-center justify-center transition-all shadow-sm ';
+
+        if (status === 'correct') {
+          btn.className += 'bg-emerald-100 border-emerald-500 text-emerald-800 animate-pop';
+        } else if (status === 'wrong') {
+          const isLetterRight = slot && slot.letter === targetWord[idx];
+          btn.className += isLetterRight
+            ? 'bg-emerald-50 border-emerald-400 text-emerald-700 animate-wiggle'
+            : 'bg-rose-50 border-rose-400 text-rose-700 animate-wiggle';
+        } else if (slot) {
+          btn.className += 'bg-white border-sky-400 text-slate-800 hover:bg-rose-50 hover:border-rose-300 cursor-pointer';
+        } else {
+          btn.className += 'bg-white/70 border-dashed border-slate-300 text-slate-300';
+        }
+
+        btn.textContent = slot ? slot.letter : '';
+        btn.setAttribute('aria-label', slot ? `Remove letter ${slot.letter}` : `Empty letter slot ${idx + 1}`);
+        btn.addEventListener('click', () => handleSpellSlotClick(idx));
+        container.appendChild(btn);
+      });
+    }
+
+    function renderSpellLetterBank() {
+      const bank = document.getElementById('spellLetterBank');
+      const part = spellQueue[spellWordIndex];
+      bank.innerHTML = '';
+
+      spellTiles.forEach((tile, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = tile.used;
+        btn.className = `btn-bubble w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border-2 font-display text-2xl sm:text-3xl font-bold flex items-center justify-center transition-all ${
+          tile.used
+            ? 'bg-slate-100 border-slate-200 text-slate-300 opacity-40 pointer-events-none shadow-none'
+            : `${part.pillClass} cursor-pointer`
+        }`;
+        btn.textContent = tile.letter;
+        btn.addEventListener('click', () => handleSpellTileClick(idx));
+        bank.appendChild(btn);
+      });
+    }
+
+    function handleSpellTileClick(tileIdx) {
+      if (spellLocked) return;
+      const tile = spellTiles[tileIdx];
+      if (!tile || tile.used) return;
+
+      const emptyIdx = spellSlots.findIndex(s => s === null);
+      if (emptyIdx === -1) return;
+
+      playSound('tap');
+      tile.used = true;
+      spellSlots[emptyIdx] = { letter: tile.letter, tileIdx };
+
+      renderSpellSlots();
+      renderSpellLetterBank();
+
+      // Auto-check once all slots are filled
+      if (spellSlots.every(s => s !== null)) {
+        checkSpellAnswer();
+      }
+    }
+
+    function handleSpellSlotClick(slotIdx) {
+      if (spellLocked) return;
+      const slot = spellSlots[slotIdx];
+      if (!slot) return;
+
+      playSound('tap');
+      spellTiles[slot.tileIdx].used = false;
+      spellSlots[slotIdx] = null;
+
+      renderSpellSlots();
+      renderSpellLetterBank();
+    }
+
+    function undoSpellLetter() {
+      if (spellLocked) return;
+      for (let i = spellSlots.length - 1; i >= 0; i--) {
+        if (spellSlots[i] !== null) {
+          handleSpellSlotClick(i);
+          return;
+        }
+      }
+    }
+
+    function clearSpellSlots() {
+      if (spellLocked) return;
+      playSound('tap');
+      spellTiles.forEach(t => { t.used = false; });
+      spellSlots = spellSlots.map(() => null);
+      renderSpellSlots();
+      renderSpellLetterBank();
+    }
+
+    function giveSpellHint() {
+      if (spellLocked) return;
+      const targetWord = spellQueue[spellWordIndex].name.toUpperCase();
+
+      // Find the first slot that is empty or has the wrong letter
+      const targetIdx = spellSlots.findIndex((s, i) => !s || s.letter !== targetWord[i]);
+      if (targetIdx === -1) return;
+
+      const neededLetter = targetWord[targetIdx];
+
+      // Free the current slot if it holds a wrong letter
+      if (spellSlots[targetIdx]) {
+        spellTiles[spellSlots[targetIdx].tileIdx].used = false;
+        spellSlots[targetIdx] = null;
+      }
+
+      // Find an unused tile with the needed letter
+      let tileIdx = spellTiles.findIndex(t => !t.used && t.letter === neededLetter);
+
+      // If that letter is sitting in a wrong later slot, pull it from there
+      if (tileIdx === -1) {
+        const wrongSlotIdx = spellSlots.findIndex(
+          (s, i) => s && s.letter === neededLetter && targetWord[i] !== neededLetter
+        );
+        if (wrongSlotIdx !== -1) {
+          tileIdx = spellSlots[wrongSlotIdx].tileIdx;
+          spellTiles[tileIdx].used = false;
+          spellSlots[wrongSlotIdx] = null;
+        }
+      }
+
+      if (tileIdx !== -1) {
+        playSound('tap');
+        spellTiles[tileIdx].used = true;
+        spellSlots[targetIdx] = { letter: neededLetter, tileIdx };
+        renderSpellSlots();
+        renderSpellLetterBank();
+        setFeedback('💡', `Hint: Letter #${targetIdx + 1} is "${neededLetter}"!`, 'info');
+
+        if (spellSlots.every(s => s !== null)) {
+          checkSpellAnswer();
+        }
+      }
+    }
+
+    function checkSpellAnswer() {
+      const part = spellQueue[spellWordIndex];
+      const targetWord = part.name.toUpperCase();
+      const guess = spellSlots.map(s => s.letter).join('');
+
+      if (guess === targetWord) {
+        spellLocked = true;
+        playSound('correct');
+        renderSpellSlots('correct');
+        setFeedback('🎉', `Awesome spelling! ${part.name} — ${part.func.toLowerCase()}!`, 'success');
+
+        setTimeout(() => {
+          spellWordIndex++;
+          if (spellWordIndex >= spellQueue.length) {
+            awardStar('spell');
+            showCelebration(
+              '✏️',
+              'Super Speller!',
+              'You spelled Pistil, Stamen, Petal, and Sepal all by yourself! Fantastic revision!',
+              'label'
+            );
+          } else {
+            loadSpellWord();
+            setFeedback('✏️', 'Next flower part! Tap the letters to spell it!', 'info');
+          }
+        }, 1050);
+      } else {
+        playSound('wrong');
+        renderSpellSlots('wrong');
+        setFeedback('🤔', 'Almost! Green letters are in the right spot — tap red letters to try again!', 'warn');
+      }
+    }
+
+    // Optional physical keyboard support for Level 4 (Spell Words)
+    window.addEventListener('keydown', (e) => {
+      if (currentMode !== 'spell' || spellLocked) return;
+      const modal = document.getElementById('celebrationModal');
+      if (modal && !modal.classList.contains('hidden')) return;
+
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        undoSpellLetter();
+      } else if (/^[a-zA-Z]$/.test(e.key)) {
+        const ch = e.key.toUpperCase();
+        const tileIdx = spellTiles.findIndex(t => !t.used && t.letter === ch);
+        if (tileIdx !== -1) {
+          handleSpellTileClick(tileIdx);
+        }
+      }
+    });
+
+    // =========================================================
+    // STUDY NOTES DRAWER
+    // =========================================================
+    function buildStudyNotes() {
+      const grid = document.getElementById('studyNotesGrid');
+      grid.innerHTML = '';
+      FLOWER_PARTS.forEach(part => {
+        const div = document.createElement('div');
+        div.className = `rounded-2xl border-2 p-3 flex flex-col items-center text-center ${part.bgClass}`;
+        div.innerHTML = `
+          ${getPartIconSVG(part.id, 'w-14 h-14 mb-1')}
+          <div class="font-display text-lg font-bold">${part.name}</div>
+          <div class="text-xs font-extrabold mt-1">${part.funcEmoji} ${part.func}</div>
+          <p class="text-[11px] font-semibold opacity-80 mt-1">${part.shortClue}</p>
+        `;
+        grid.appendChild(div);
+      });
+    }
+
+    function toggleStudyCard() {
+      playSound('tap');
+      const card = document.getElementById('studyCard');
+      const label = document.getElementById('studyToggleText');
+      const isHidden = card.classList.toggle('hidden');
+      label.textContent = isHidden ? 'Peek at Revision Notes' : 'Hide Revision Notes';
+    }
+
+    // =========================================================
+    // CELEBRATION MODAL & CONFETTI ANIMATION
+    // =========================================================
+    let nextSuggestedMode = 'match';
+
+    function showCelebration(emoji, title, message, nextMode) {
+      playSound('win');
+      launchConfetti();
+      nextSuggestedMode = nextMode;
+
+      const allFourDone = starsEarned.label && starsEarned.match && starsEarned.memory && starsEarned.spell;
+      document.getElementById('modalEmoji').textContent = allFourDone ? '👑' : emoji;
+      document.getElementById('modalTitle').textContent = allFourDone ? 'Flower Master! (4/4 ⭐)' : title;
+      document.getElementById('modalMessage').textContent = message;
+
+      const nextLabels = {
+        label: 'Play Label Parts ➡️',
+        match: 'Play Match Functions ➡️',
+        memory: 'Play Picture Match ➡️',
+        spell: 'Play Spell Words ➡️'
+      };
+      document.getElementById('modalNextBtn').textContent = nextLabels[nextMode] || 'Next Game ➡️';
+      document.getElementById('celebrationModal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      playSound('tap');
+      document.getElementById('celebrationModal').classList.add('hidden');
+      if (currentMode === 'label') initLabelGame();
+      else if (currentMode === 'match') initMatchGame();
+      else if (currentMode === 'memory') initMemoryGame();
+      else initSpellGame();
+    }
+
+    function goToNextMode() {
+      document.getElementById('celebrationModal').classList.add('hidden');
+      switchMode(nextSuggestedMode);
+    }
+
+    // Lightweight Canvas Confetti
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const confettiCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiRunning = false;
+
+    function resizeConfettiCanvas() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+
+    function launchConfetti() {
+      resizeConfettiCanvas();
+      const colors = ['#f472b6', '#34d399', '#fbbf24', '#60a5fa', '#a78bfa', '#fb7185'];
+      confettiParticles = Array.from({ length: 85 }, () => ({
+        x: Math.random() * confettiCanvas.width,
+        y: -20 - Math.random() * 120,
+        size: 6 + Math.random() * 7,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: (Math.random() - 0.5) * 4.5,
+        vy: 3 + Math.random() * 4.5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.22
+      }));
+
+      if (!confettiRunning) {
+        confettiRunning = true;
+        animateConfetti();
+      }
+    }
+
+    function animateConfetti() {
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      let activeCount = 0;
+
+      confettiParticles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08; // gentle gravity
+        p.rot += p.vRot;
+
+        if (p.y < confettiCanvas.height + 20) {
+          activeCount++;
+          confettiCtx.save();
+          confettiCtx.translate(p.x, p.y);
+          confettiCtx.rotate(p.rot);
+          confettiCtx.fillStyle = p.color;
+          confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+          confettiCtx.restore();
+        }
+      });
+
+      if (activeCount > 0) {
+        requestAnimationFrame(animateConfetti);
+      } else {
+        confettiRunning = false;
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    // =========================================================
+    // INITIALIZE ON WINDOW LOAD
+    // =========================================================
+    window.onload = function () {
+      resizeConfettiCanvas();
+      buildStudyNotes();
+      updateMemoryVariantButtons();
+      initLabelGame();
+      initMatchGame();
+      initMemoryGame();
+      initSpellGame();
+      switchMode('label');
+    };
+  </script>
+</body>
+</html>
